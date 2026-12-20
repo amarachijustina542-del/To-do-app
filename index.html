@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>To-Do Lists</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1c1e21;--muted:#6b7280;--accent:#2563eb;--line:#e5e7eb;--err:#dc2626}
+@media(prefers-color-scheme:dark){:root{--bg:#111827;--card:#1f2937;--text:#f3f4f6;--muted:#9ca3af;--accent:#60a5fa;--line:#374151;--err:#f87171}}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--text)}
+main{max-width:640px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+input[type=text],input[type=email],input[type=password]{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+button{padding:10px 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}button.g{background:transparent;color:var(--muted);padding:6px 8px}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0}.row input[type=checkbox]{width:20px;height:20px}.grow{flex:1}.done{text-decoration:line-through;color:var(--muted)}.err{color:var(--err)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px}h1,h2{margin:0 0 8px}
+</style></head><body><main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL='npm install @supabase/supabase-js @supabase/ssr'
+const SUPABASE_KEY='NEXT_PUBLIC_SUPABASE_URL=https://zxdnlwaqnfwxcfbpcbvk.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_o_rRRrtDBY3SKBVB-QbGBA_LDT34x1U'
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY)
+const A=document.getElementById('app')
+let mode='login',err='',lists=[]
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+
+function showLogin(){
+ A.innerHTML=`<form class="card" id="auth"><h1>${mode==='login'?'Log in':'Sign up'}</h1>
+ <div class="row"><input type="email" id="em" placeholder="Email" aria-label="Email"></div>
+ <div class="row"><input type="password" id="pw" placeholder="Password" aria-label="Password"></div>
+ ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
+ <div class="row"><button class="grow" type="submit">${mode==='login'?'Log in':'Create account'}</button></div>
+ <button type="button" class="g" id="sw">${mode==='login'?'New here? Sign up':'Have an account? Log in'}</button></form>`
+ document.getElementById('sw').onclick=()=>{mode=mode==='login'?'signup':'login';err='';showLogin()}
+ document.getElementById('auth').onsubmit=async e=>{
+  e.preventDefault();err=''
+  const em=document.getElementById('em').value.trim(),pw=document.getElementById('pw').value
+  if(!em||!pw){err='Please fill in both email and password.';return showLogin()}
+  if(mode==='signup'){
+   if(pw.length<6){err='Password must be at least 6 characters.';return showLogin()}
+   const {data,error}=await sb.auth.signUp({email:em,password:pw})
+   if(error){err=error.message;return showLogin()}
+   if(data.user&&data.user.identities&&data.user.identities.length===0){err='An account with this email already exists.';return showLogin()}
+   if(!data.session){err='Account created. Check your email to confirm, then log in.';return showLogin()}
+  }else{
+   const {error}=await sb.auth.signInWithPassword({email:em,password:pw})
+   if(error){err='Wrong email or password.';return showLogin()}
+  }
+  load()
+ }
+}
+
+async function load(){
+ const {data,error}=await sb.from('lists').select('*, items(*)').order('created_at').order('created_at',{referencedTable:'items'})
+ if(error)err=error.message;else{err='';lists=data.map(l=>({...l,items:[...l.items].sort((a,b)=>a.done-b.done)}))}
+ render()
+}
+const run=async q=>{const {error}=await q;err=error?error.message:'';load()}
+
+function render(){
+ A.innerHTML=`<div class="head" style="margin-bottom:16px"><h1>My lists</h1><button class="g" data-a="out">Log out</button></div>
+ <form class="card row" data-f="newlist"><input type="text" placeholder="New list name" aria-label="New list name"><button type="submit">Create</button></form>
+ ${err?`<p class="err" role="alert">${esc(err)}</p>`:''}
+ ${lists.length?'':'<p>No lists yet. Create your first one above.</p>'}
+ ${lists.map(l=>`<section class="card"><div class="head"><h2>${esc(l.name)} <small class="done" style="text-decoration:none">(${l.items.filter(i=>!i.done).length} open)</small></h2>
+ <span><button class="g" data-a="ren" data-id="${l.id}">Rename</button><button class="g" data-a="del" data-id="${l.id}">Delete</button></span></div>
+ ${l.items.map(i=>`<div class="row"><input type="checkbox" ${i.done?'checked':''} data-a="tog" data-id="${i.id}" aria-label="Mark done">
+ <span class="grow ${i.done?'done':''}">${esc(i.text)}</span><button class="g" data-a="edit" data-id="${i.id}">Edit</button><button class="g" data-a="rm" data-id="${i.id}">✕</button></div>`).join('')}
+ <form class="row" data-f="newitem" data-id="${l.id}"><input type="text" placeholder="Add an item" aria-label="Add an item"><button type="submit">Add</button></form></section>`).join('')}`
+}
+
+A.addEventListener('submit',e=>{
+ const f=e.target.dataset.f;if(!f)return;e.preventDefault()
+ const v=e.target.querySelector('input').value.trim()
+ if(f==='newlist'){if(!v){err='Give the list a name.';return render()}run(sb.from('lists').insert({name:v}))}
+ if(f==='newitem'&&v)run(sb.from('items').insert({list_id:e.target.dataset.id,text:v}))
+})
+A.addEventListener('click',e=>{
+ const b=e.target.closest('[data-a]');if(!b)return
+ const a=b.dataset.a,id=b.dataset.id
+ if(a==='out')sb.auth.signOut()
+ if(a==='ren'){const l=lists.find(x=>x.id===id),n=prompt('Rename list',l.name);if(n&&n.trim())run(sb.from('lists').update({name:n.trim()}).eq('id',id))}
+ if(a==='del'){const l=lists.find(x=>x.id===id);if(confirm('Delete "'+l.name+'" and all its items?'))run(sb.from('lists').delete().eq('id',id))}
+ if(a==='tog')run(sb.from('items').update({done:b.checked}).eq('id',id))
+ if(a==='edit'){const i=lists.flatMap(l=>l.items).find(x=>x.id===id),t=prompt('Edit item',i.text);if(t&&t.trim())run(sb.from('items').update({text:t.trim()}).eq('id',id))}
+ if(a==='rm')run(sb.from('items').delete().eq('id',id))
+})
+sb.auth.onAuthStateChange((ev,s)=>{if(!s)showLogin()})
+sb.auth.getSession().then(({data})=>data.session?load():showLogin())
+</script></body></html>
