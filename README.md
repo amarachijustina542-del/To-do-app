@@ -24,3 +24,9 @@ Password: [test password]
 ## Known issues
 - Rename and edit use browser prompts.
 - No password reset or list sharing (stretch goals not attempted).
+## Team
+- Anyalemechi Amarachi Justina
+- Onuoha Emmanuel 
+- Okocha John Jesse
+- Ezerioha Gabriel 
+- Uba Austin 
